@@ -64,7 +64,7 @@ export default function Navbar({
       <div ref={panelRef} className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4 sm:px-6">
         <Link href={user ? "/" : "/login"} className="flex shrink-0 items-center gap-2 text-lg font-semibold tracking-tight">
           {logoVersion && (
-            <img src={`/api/company/logo?v=${logoVersion}`} alt="Company logo" className="size-9 shrink-0 rounded bg-white object-contain" />
+            <img src={`/api/company/logo?v=${logoVersion}`} alt="Company logo" className="size-9 shrink-0 object-contain" />
           )}
           上傳收據
           {isDevelopment && (

@@ -1,27 +1,57 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { HexColorPicker } from "react-colorful";
 import type { CompanyInfo } from "@/lib/company";
 
 const fieldClass = "w-full rounded-lg border border-slate-300 px-3 py-2 text-base";
-const swatches = [
-  { name: "Navy", color: "#001f3f" },
-  { name: "Red", color: "#b91c1c" },
-  { name: "Forest green", color: "#166534" },
-  { name: "Purple", color: "#6b21a8" },
-  { name: "White", color: "#ffffff" },
-];
+const logoTypes = ["image/png", "image/jpeg", "image/webp"];
 
 export default function CompanyInfoForm({ company, defaultColor }: { company: CompanyInfo; defaultColor: string }) {
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
   const [color, setColor] = useState(company.navbarColor ?? defaultColor);
+  const [hexInput, setHexInput] = useState(company.navbarColor ?? defaultColor);
   const [customColor, setCustomColor] = useState(Boolean(company.navbarColor));
   const [removeLogo, setRemoveLogo] = useState(false);
+  const [logoPreview, setLogoPreview] = useState<string | null>(null);
+  const [logoError, setLogoError] = useState("");
+  const [copyStatus, setCopyStatus] = useState("");
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const activeColor = customColor ? color : defaultColor;
+  const logoUrl = logoPreview ?? (
+    company.logoVersion && !removeLogo ? `/api/company/logo?v=${company.logoVersion}` : null
+  );
+
+  useEffect(() => {
+    if (logoPreview) return () => URL.revokeObjectURL(logoPreview);
+  }, [logoPreview]);
+
+  function selectLogo(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    setLogoError("");
+    if (!file) {
+      setLogoPreview(null);
+      return;
+    }
+    if (file.size === 0 || file.size > 2 * 1024 * 1024 || (file.type && !logoTypes.includes(file.type))) {
+      event.currentTarget.value = "";
+      setLogoPreview(null);
+      setLogoError("Choose a PNG, JPEG or WebP image up to 2 MB.");
+      return;
+    }
+    setRemoveLogo(false);
+    setLogoPreview(URL.createObjectURL(file));
+  }
+
+  function clearLogoSelection() {
+    if (fileInput.current) fileInput.current.value = "";
+    setLogoPreview(null);
+    setLogoError("");
+  }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -38,7 +68,7 @@ export default function CompanyInfoForm({ company, defaultColor }: { company: Co
         setError(payload?.error ?? "Unable to save company information.");
         return;
       }
-      if (fileInput.current) fileInput.current.value = "";
+      clearLogoSelection();
       setRemoveLogo(false);
       setMessage("Company information saved.");
       router.refresh();
@@ -51,7 +81,9 @@ export default function CompanyInfoForm({ company, defaultColor }: { company: Co
 
   function chooseColor(nextColor: string) {
     setColor(nextColor);
+    setHexInput(nextColor);
     setCustomColor(true);
+    setCopyStatus("");
   }
 
   return (
@@ -74,41 +106,88 @@ export default function CompanyInfoForm({ company, defaultColor }: { company: Co
           <textarea name="addressZh" lang="zh-Hant" rows={3} maxLength={2000} defaultValue={company.addressZh} className={fieldClass} />
         </label>
         <div className="space-y-3 border-t border-slate-200 pt-4 sm:col-span-2">
-          <label className="grid gap-1">
-            Company logo
-            <input ref={fileInput} name="logo" type="file" accept="image/png,image/jpeg,image/webp" className={fieldClass} />
-            <span className="font-normal text-slate-600">PNG, JPEG or WebP, up to 2 MB.</span>
-          </label>
-          {company.logoVersion && (
-            <div className="flex flex-wrap items-center gap-4">
-              <img src={`/api/company/logo?v=${company.logoVersion}`} alt="Current company logo" className="size-12 rounded border border-slate-200 object-contain" />
-              <a href="/api/company/logo?download" className="text-slate-900 underline">Download logo</a>
-              <label className="flex items-center gap-2">
-                <input type="checkbox" name="removeLogo" checked={removeLogo} onChange={(event) => setRemoveLogo(event.target.checked)} />
-                Remove current logo
-              </label>
+          <div className="flex flex-wrap items-end gap-4">
+            <label className="grid min-w-0 flex-1 basis-52 gap-1">
+              Company logo
+              <input ref={fileInput} name="logo" type="file" accept={logoTypes.join(",")} onChange={selectLogo} aria-describedby="company-logo-hint" className={fieldClass} />
+              <span id="company-logo-hint" className="font-normal text-slate-600">PNG, JPEG or WebP, up to 2 MB.</span>
+            </label>
+            {logoUrl && (
+              <img
+                src={logoUrl}
+                alt={logoPreview ? "Selected company logo preview" : "Current company logo"}
+                className="size-20 shrink-0 rounded-lg border border-slate-200 bg-slate-50 p-1 object-contain"
+                onError={logoPreview ? () => {
+                  clearLogoSelection();
+                  setLogoError("This image could not be previewed. Choose another file.");
+                } : undefined}
+              />
+            )}
+          </div>
+          {logoError && <p role="alert" className="text-red-700">{logoError}</p>}
+          {(logoPreview || company.logoVersion) && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              {logoPreview && (
+                <>
+                  <span role="status" className="font-normal text-slate-600">Preview · Save to apply</span>
+                  <button type="button" onClick={clearLogoSelection} className="underline">Clear selection</button>
+                </>
+              )}
+              {company.logoVersion && <a href="/api/company/logo?download" className="text-slate-900 underline">Download saved logo</a>}
+              {company.logoVersion && !logoPreview && (
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" name="removeLogo" checked={removeLogo} onChange={(event) => setRemoveLogo(event.target.checked)} />
+                  Remove current logo
+                </label>
+              )}
             </div>
           )}
         </div>
-        <div className="space-y-3 border-t border-slate-200 pt-4 sm:col-span-2">
-          <label className="flex items-center gap-3">
-            Navbar color
-            <input type="color" value={customColor ? color : defaultColor} onChange={(event) => chooseColor(event.target.value)} className="h-9 w-12 cursor-pointer" />
-            <span className="font-mono">{customColor ? color : defaultColor}</span>
-          </label>
-          <div className="flex flex-wrap items-center gap-2">
-            {swatches.map((swatch) => (
-              <button
-                key={swatch.color}
-                type="button"
-                aria-label={swatch.name}
-                aria-pressed={customColor && color === swatch.color}
-                onClick={() => chooseColor(swatch.color)}
-                style={{ backgroundColor: swatch.color }}
-                className="size-8 rounded-md border border-slate-300 aria-pressed:ring-2 aria-pressed:ring-slate-900 aria-pressed:ring-offset-2"
-              />
-            ))}
-            <button type="button" onClick={() => setCustomColor(false)} className="ml-2 underline">Use default</button>
+        <div role="group" aria-labelledby="navbar-color-label" className="space-y-3 border-t border-slate-200 pt-4 sm:col-span-2">
+          <div className="flex max-w-sm items-center justify-between gap-3">
+            <span id="navbar-color-label">Navbar color</span>
+            <button type="button" onClick={() => {
+              setCustomColor(false);
+              setHexInput(defaultColor);
+              setCopyStatus("");
+            }} className="underline">Use default</button>
+          </div>
+          <div className="max-w-sm space-y-3">
+            <HexColorPicker
+              color={activeColor}
+              onChange={chooseColor}
+              inert={saving}
+              className="!h-44 !w-full [&_.react-colorful__saturation]:!rounded-xl [&_.react-colorful__hue]:!mt-3 [&_.react-colorful__hue]:!h-4 [&_.react-colorful__hue]:!rounded-full [&_.react-colorful__pointer]:!size-5"
+            />
+            <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+              <span aria-hidden="true" className="size-7 shrink-0 rounded-full border border-black/15" style={{ backgroundColor: activeColor }} />
+              <label className="flex min-w-0 flex-1 items-center gap-2">
+                <span>Hex</span>
+                <input
+                  value={hexInput}
+                  required
+                  pattern="#?[0-9A-Fa-f]{6}"
+                  title="Enter six hexadecimal digits, for example #123456"
+                  maxLength={7}
+                  spellCheck={false}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    setHexInput(next);
+                    if (/^#?[0-9a-f]{6}$/i.test(next)) chooseColor(`#${next.replace(/^#/, "")}`);
+                  }}
+                  className="w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1.5 font-mono uppercase"
+                />
+              </label>
+              <button type="button" className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5" onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(activeColor);
+                  setCopyStatus("Copied");
+                } catch {
+                  setCopyStatus("Unable to copy");
+                }
+              }}>Copy</button>
+              <span role="status" className="sr-only">{copyStatus}</span>
+            </div>
           </div>
         </div>
       </fieldset>
