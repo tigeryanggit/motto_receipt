@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Navbar from "@/components/Navbar";
+import { companyStorageConfigured, emptyCompany, getCompanyInfo } from "@/lib/company";
 import { getSessionUser } from "@/lib/session";
 import "./globals.css";
 
@@ -13,11 +14,24 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const user = await getSessionUser();
+  const [user, company] = await Promise.all([
+    getSessionUser(),
+    companyStorageConfigured()
+      ? getCompanyInfo().catch((error) => {
+          console.error("Company branding load failed", error);
+          return emptyCompany;
+        })
+      : emptyCompany,
+  ]);
   return (
     <html lang="zh-Hant">
       <body>
-        <Navbar user={user ? { role: user.role, displayName: user.displayName } : null} />
+        <Navbar
+          user={user ? { role: user.role, displayName: user.displayName } : null}
+          isDevelopment={process.env.RECEIPTS_ENV === "development"}
+          navbarColor={company.navbarColor}
+          logoVersion={company.logoVersion}
+        />
         {children}
       </body>
     </html>

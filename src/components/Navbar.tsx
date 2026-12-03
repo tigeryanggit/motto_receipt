@@ -9,7 +9,17 @@ type NavbarUser = {
   displayName: string;
 } | null;
 
-export default function Navbar({ user }: { user: NavbarUser }) {
+export default function Navbar({
+  user,
+  isDevelopment,
+  navbarColor,
+  logoVersion,
+}: {
+  user: NavbarUser;
+  isDevelopment: boolean;
+  navbarColor: string | null;
+  logoVersion: string | null;
+}) {
   const [open, setOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -37,23 +47,42 @@ export default function Navbar({ user }: { user: NavbarUser }) {
 
   const itemClass = "block w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50";
   const childClass = "block w-full py-2 pl-8 pr-4 text-left text-sm text-slate-600 hover:bg-slate-50";
+  const headerColor = isDevelopment
+    ? "border-red-800 bg-red-700"
+    : "border-[#001433] bg-[#001f3f]";
+  const rgb = navbarColor?.slice(1).match(/../g)?.map((channel) => {
+    const value = Number.parseInt(channel, 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  const light = rgb && rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722 > 0.179;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[#001433] bg-[#001f3f]">
+    <header
+      className={`sticky top-0 z-40 border-b ${headerColor} ${light ? "text-black" : "text-white"}`}
+      style={navbarColor ? { backgroundColor: navbarColor, borderColor: navbarColor } : undefined}
+    >
       <div ref={panelRef} className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4 sm:px-6">
-        <Link href={user ? "/" : "/login"} className="shrink-0 text-lg font-semibold tracking-tight text-white">
+        <Link href={user ? "/" : "/login"} className="flex shrink-0 items-center gap-2 text-lg font-semibold tracking-tight">
+          {logoVersion && (
+            <img src={`/api/company/logo?v=${logoVersion}`} alt="Company logo" className="size-9 shrink-0 rounded bg-white object-contain" />
+          )}
           上傳收據
+          {isDevelopment && (
+            <span className="rounded bg-amber-300 px-2 py-0.5 text-xs font-bold text-slate-950">
+              DEV
+            </span>
+          )}
         </Link>
         <div className="ml-auto flex min-w-0 items-center gap-2 sm:gap-3">
           {user && (
-            <p className="truncate text-sm font-medium text-white">Sign in as {user.displayName}</p>
+            <p className="truncate text-sm font-medium">Sign in as {user.displayName}</p>
           )}
         <button
           type="button"
           aria-label="Menu"
           aria-expanded={open}
           onClick={() => setOpen((current) => !current)}
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/40 text-white hover:bg-white/10"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-current hover:bg-slate-500/20"
         >
           <span className="flex w-5 flex-col gap-1.5" aria-hidden="true">
             <span className="h-0.5 w-full bg-current" />
@@ -89,6 +118,9 @@ export default function Navbar({ user }: { user: NavbarUser }) {
                 </Link>
                 <Link href="/settings#category-dropdown" className={childClass} onClick={() => setOpen(false)}>
                   Category Dropdown
+                </Link>
+                <Link href="/settings/company" className={childClass} onClick={() => setOpen(false)}>
+                  Company Info
                 </Link>
               </div>
             )}

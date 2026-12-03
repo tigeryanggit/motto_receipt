@@ -1,0 +1,50 @@
+services:
+  receipts-dev:
+    image: receipts-app-dev:latest
+    build: .
+    container_name: receipts-app-dev
+    environment:
+      RECEIPTS_ENV: development
+      NODE_ENV: production
+      TZ: Asia/Hong_Kong
+      RECEIPTS_DIR: /app/data/Receipts
+      PGHOST: company-db
+      PGDATABASE: receipts_company
+      PGUSER: receipts_company
+      PGPASSWORD: ${RECEIPTS_COMPANY_DB_PASSWORD:?Set RECEIPTS_COMPANY_DB_PASSWORD}
+    depends_on:
+      company-db:
+        condition: service_healthy
+    restart: unless-stopped
+    volumes:
+      - receipts-dev-data:/app/data
+    networks:
+      - motto_default
+      - company-data
+
+  company-db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: receipts_company
+      POSTGRES_USER: receipts_company
+      POSTGRES_PASSWORD: ${RECEIPTS_COMPANY_DB_PASSWORD:?Set RECEIPTS_COMPANY_DB_PASSWORD}
+    restart: unless-stopped
+    volumes:
+      - company-db-data:/var/lib/postgresql
+    networks:
+      - company-data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "receipts_company", "-d", "receipts_company"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  receipts-dev-data:
+  company-db-data:
+
+networks:
+  motto_default:
+    external: true
+  company-data:
+    internal: true
