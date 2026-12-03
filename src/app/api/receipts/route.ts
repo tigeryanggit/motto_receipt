@@ -1,13 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   ReceiptSaveError,
+  isReceiptReference,
   removeReceiptFile,
   storedFileNames,
   withReceiptLock,
   writeReceiptFile,
 } from "@/lib/receipt-files";
 import { nextReference, parseAmount, parseReceiptDate } from "@/lib/receipt-ref";
-import { insertReceipt, listReceipts, storedReferenceFileNames } from "@/lib/receipts-db";
+import {
+  getReceipt,
+  insertReceipt,
+  listReceipts,
+  receiptBelongsTo,
+  storedReferenceFileNames,
+  updateReceiptDetails,
+} from "@/lib/receipts-db";
 import { getSessionUser } from "@/lib/session";
 import { findActiveUser } from "@/lib/users";
 
@@ -27,6 +35,59 @@ export async function GET() {
   }
   const userName = user.role === "admin" ? undefined : user.displayName;
   return NextResponse.json({ receipts: listReceipts(userName) });
+}
+
+export async function PATCH(request: NextRequest) {
+  const user = await getSessionUser();
+  if (!user) {
+    return NextResponse.json({ error: "請先登入。" }, { status: 401 });
+  }
+
+  const formData = await request.formData().catch(() => null);
+  const reference = String(formData?.get("referenceNo") ?? "");
+  const parsedDate = parseReceiptDate(String(formData?.get("receiptDate") ?? "").trim());
+  const remarks = String(formData?.get("remarks") ?? "").trim();
+  const amount = parseAmount(String(formData?.get("amount") ?? ""));
+  const selectedUserId = String(formData?.get("userId") ?? "");
+
+  if (!isReceiptReference(reference)) {
+    return NextResponse.json({ error: "參考編號不正確。" }, { status: 400 });
+  }
+  if (!parsedDate) {
+    return NextResponse.json({ error: "請輸入有效的收據日期。" }, { status: 400 });
+  }
+  if (!remarks || remarks.length > 200) {
+    return NextResponse.json({ error: "請輸入描述。" }, { status: 400 });
+  }
+  if (!amount) {
+    return NextResponse.json({ error: "請輸入有效金額。" }, { status: 400 });
+  }
+
+  try {
+    return await withReceiptLock(async () => {
+      const selectedUser = selectedUserId ? await findActiveUser(selectedUserId) : null;
+      if (selectedUserId && !selectedUser) {
+        return NextResponse.json({ error: "請選擇有效的使用者。" }, { status: 400 });
+      }
+      const receipt = getReceipt(reference);
+      if (!receipt || !receiptBelongsTo(receipt, user)) {
+        return NextResponse.json({ error: "找不到收據。" }, { status: 404 });
+      }
+      updateReceiptDetails(reference, {
+        receiptDate: parsedDate.iso,
+        remarks,
+        amount,
+        userName: selectedUser?.displayName ?? receipt.userName,
+      });
+      return NextResponse.json({ saved: true });
+    });
+  } catch (error) {
+    if (error instanceof ReceiptSaveError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    console.error("Receipt update failed", error);
+    return NextResponse.json({ error: "儲存修改失敗，請稍後再試。" }, { status: 500 });
+  }
 }
 
 export async function POST(request: NextRequest) {

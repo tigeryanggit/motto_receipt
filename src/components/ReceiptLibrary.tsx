@@ -1,16 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-
-type ReceiptItem = {
-  createDate: string;
-  referenceNo: string;
-  userName: string;
-  receiptDate: string;
-  category: string;
-  amount: string;
-  remarks: string;
-};
+import ReceiptEditDialog from "@/components/ReceiptEditDialog";
+import type { ReceiptRow as ReceiptItem } from "@/lib/receipts-db";
 
 type SortKey = "name" | "receiptDate" | "createDate";
 
@@ -47,6 +39,7 @@ export default function ReceiptLibrary({
   const [ascending, setAscending] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [preview, setPreview] = useState<ReceiptItem | null>(null);
+  const [editing, setEditing] = useState<ReceiptItem | null>(null);
   const [downloading, setDownloading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [downloadError, setDownloadError] = useState("");
@@ -322,6 +315,7 @@ export default function ReceiptLibrary({
                 <th className="px-3 py-3 text-left font-semibold text-slate-700">姓名</th>
                 <th className="px-3 py-3 text-left font-semibold text-slate-700">預覽</th>
                 <th className="px-3 py-3 text-left font-semibold text-slate-700">建立日期</th>
+                <th className="px-3 py-3 text-left font-semibold text-slate-700">修改</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -350,11 +344,32 @@ export default function ReceiptLibrary({
                     </button>
                   </td>
                   <td className="px-3 py-3 text-slate-700">{item.createDate}</td>
+                  <td className="px-3 py-3">
+                    <button
+                      type="button"
+                      aria-label={`修改收據 ${item.referenceNo}`}
+                      onClick={() => setEditing(item)}
+                      className="whitespace-nowrap rounded-md border border-slate-300 bg-white px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-100"
+                    >
+                      修改
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+      )}
+
+      {editing && (
+        <ReceiptEditDialog
+          receipt={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            setReloadKey((current) => current + 1);
+          }}
+        />
       )}
 
       {preview && (

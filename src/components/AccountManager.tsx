@@ -1,190 +1,182 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import type { PublicUser, Role } from "@/lib/users";
+import type { PublicUser } from "@/lib/users";
 
 const fieldClass = "mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base";
+const primaryButton = "rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50";
 
-export default function AccountManager({
-  initialUsers,
-}: {
-  initialUsers: PublicUser[];
-}) {
+export default function AccountManager({ initialUsers }: { initialUsers: PublicUser[] }) {
   const router = useRouter();
   const [users, setUsers] = useState(initialUsers);
-  const [displayName, setDisplayName] = useState("");
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [role, setRole] = useState<Role>("user");
+  const [form, setForm] = useState<"create" | PublicUser | null>(null);
+
+  return (
+    <main className="mx-auto flex min-h-screen max-w-5xl flex-col gap-6 px-6 py-12">
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-3xl font-bold text-slate-900">Account Management</h1>
+        <button type="button" onClick={() => setForm("create")} className={primaryButton}>
+          Create User
+        </button>
+      </header>
+
+      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <table aria-label="Existing users" className="w-full text-left text-sm">
+          <thead className="border-b border-slate-200 bg-slate-50 text-slate-700">
+            <tr>
+              {["Display name", "Login name", "Role", "Status", "Actions"].map((column) => (
+                <th key={column} scope="col" className="whitespace-nowrap px-4 py-3 font-semibold">{column}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 text-slate-700">
+            {users.map((user) => (
+              <tr key={user.id} className="hover:bg-slate-50">
+                <th scope="row" className="px-4 py-3 font-medium text-slate-900">{user.displayName}</th>
+                <td className="px-4 py-3">{user.username}</td>
+                <td className="whitespace-nowrap px-4 py-3">{user.role === "admin" ? "Admin" : "General user"}</td>
+                <td className="px-4 py-3">{user.active ? "Active" : "Inactive"}</td>
+                <td className="px-4 py-3">
+                  <button
+                    type="button"
+                    aria-label={`Edit ${user.username}`}
+                    onClick={() => setForm(user)}
+                    className="rounded-md border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-900 hover:bg-slate-100"
+                  >
+                    Edit
+                  </button>
+                </td>
+              </tr>
+            ))}
+            {users.length === 0 && (
+              <tr><td colSpan={5} className="px-4 py-5 text-slate-500">No users yet.</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {form && (
+        <UserForm
+          user={form === "create" ? null : form}
+          onClose={() => setForm(null)}
+          onSaved={(updatedUsers) => {
+            setUsers(updatedUsers);
+            setForm(null);
+            router.refresh();
+          }}
+        />
+      )}
+    </main>
+  );
+}
+
+function UserForm({
+  user,
+  onClose,
+  onSaved,
+}: {
+  user: PublicUser | null;
+  onClose: () => void;
+  onSaved: (users: PublicUser[]) => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
-  async function createAccount(event: React.FormEvent) {
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+
+  async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending) {
+      return;
+    }
+    const fields = new FormData(event.currentTarget);
+    const values = {
+      displayName: fields.get("displayName"),
+      role: fields.get("role"),
+      password: fields.get("password"),
+    };
+    const body = user
+      ? { ...values, active: fields.has("active") }
+      : { ...values, username: fields.get("username") };
+    const failureMessage = user ? "Unable to update user." : "Unable to create user.";
     setPending(true);
     setError("");
     try {
-      const response = await fetch("/api/users", {
-        method: "POST",
+      const response = await fetch(user ? `/api/users/${user.id}` : "/api/users", {
+        method: user ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ displayName, username, password, role }),
+        body: JSON.stringify(body),
       });
-      const payload = (await response.json()) as { users?: PublicUser[]; error?: string };
-      if (!response.ok || !payload.users) {
-        throw new Error(payload.error ?? "建立帳戶失敗。");
+      const payload = (await response.json().catch(() => null)) as { users?: PublicUser[]; error?: string } | null;
+      if (!response.ok || !payload?.users) {
+        setError(payload?.error ?? failureMessage);
+        return;
       }
-      setUsers(payload.users);
-      setDisplayName("");
-      setUsername("");
-      setPassword("");
-      setRole("user");
-      router.refresh();
-    } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "建立帳戶失敗。");
+      onSaved(payload.users);
+    } catch {
+      setError(failureMessage);
     } finally {
       setPending(false);
     }
   }
 
-  async function saveUser(user: PublicUser, nextPassword: string) {
-    setError("");
-    const response = await fetch(`/api/users/${user.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        displayName: user.displayName,
-        role: user.role,
-        active: user.active,
-        password: nextPassword,
-      }),
-    });
-    const payload = (await response.json()) as { users?: PublicUser[]; error?: string };
-    if (!response.ok || !payload.users) {
-      setError(payload.error ?? "更新帳戶失敗。");
-      return;
-    }
-    setUsers(payload.users);
-    router.refresh();
-  }
-
   return (
-    <main className="mx-auto flex min-h-screen max-w-5xl flex-col gap-8 px-6 py-12">
-      <header>
-        <h1 className="text-3xl font-bold text-slate-900">Account Management</h1>
-        <p className="mt-2 text-slate-600">Create a user who can sign in. Every field is required.</p>
-      </header>
-
-      <form onSubmit={createAccount} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-semibold">Create User</h2>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <label className="block text-sm font-medium text-slate-700">
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="user-form-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!pending) onClose();
+      }}
+      className="m-auto max-h-[92vh] w-[calc(100%_-_2rem)] max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl backdrop:bg-slate-900/50"
+    >
+      <h2 id="user-form-title" className="text-xl font-semibold text-slate-900">
+        {user ? "Edit User" : "User Creation"}
+      </h2>
+      <form onSubmit={save} className="mt-5 space-y-4">
+        <fieldset disabled={pending} className="grid gap-4 text-sm font-medium text-slate-700 sm:grid-cols-2">
+          <label>
             Display name
-            <input value={displayName} onChange={(event) => setDisplayName(event.target.value)} required maxLength={80} className={fieldClass} />
+            <input name="displayName" defaultValue={user?.displayName ?? ""} required maxLength={80} className={fieldClass} />
           </label>
-          <label className="block text-sm font-medium text-slate-700">
+          <label>
             Login name
-            <input value={username} onChange={(event) => setUsername(event.target.value)} required autoComplete="off" className={fieldClass} />
+            <input name="username" defaultValue={user?.username ?? ""} readOnly={Boolean(user)} required autoComplete="off" className={`${fieldClass} read-only:bg-slate-50`} />
           </label>
-          <label className="block text-sm font-medium text-slate-700">
-            Password
-            <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required minLength={6} autoComplete="new-password" className={fieldClass} />
+          <label>
+            {user ? "New password (optional)" : "Password"}
+            <input name="password" type="password" required={!user} minLength={6} autoComplete="new-password" className={fieldClass} />
           </label>
-          <label className="block text-sm font-medium text-slate-700">
+          <label>
             Role
-            <select value={role} onChange={(event) => setRole(event.target.value as Role)} className={fieldClass}>
-              <option value="user">general user</option>
-              <option value="admin">admin</option>
+            <select name="role" defaultValue={user?.role ?? "user"} className={fieldClass}>
+              <option value="user">General user</option>
+              <option value="admin">Admin</option>
             </select>
           </label>
+          {user && (
+            <label className="flex items-center gap-2 sm:col-span-2">
+              <input name="active" type="checkbox" defaultChecked={user.active} />
+              Active
+            </label>
+          )}
+        </fieldset>
+        {error && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} disabled={pending} className="rounded-lg border border-slate-300 px-4 py-2 text-sm disabled:opacity-50">
+            Cancel
+          </button>
+          <button type="submit" disabled={pending} className={primaryButton}>
+            {user ? (pending ? "Saving..." : "Save") : (pending ? "Creating..." : "Create User")}
+          </button>
         </div>
-        {error && <p className="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
-        <button type="submit" disabled={pending} className="mt-4 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:bg-slate-400">
-          {pending ? "Creating..." : "Create User"}
-        </button>
       </form>
-
-      <section className="space-y-4">
-        {users.map((user) => (
-          <UserRow key={user.id} user={user} onSave={saveUser} />
-        ))}
-      </section>
-    </main>
-  );
-}
-
-function UserRow({
-  user,
-  onSave,
-}: {
-  user: PublicUser;
-  onSave: (user: PublicUser, password: string) => Promise<void>;
-}) {
-  const [draft, setDraft] = useState(user);
-  const [password, setPassword] = useState("");
-  const [pending, setPending] = useState(false);
-
-  async function handleSave(event: React.FormEvent) {
-    event.preventDefault();
-    setPending(true);
-    await onSave(draft, password);
-    setPassword("");
-    setPending(false);
-  }
-
-  return (
-    <form onSubmit={handleSave} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <label className="block text-sm font-medium text-slate-700">
-          Display name
-          <input
-            value={draft.displayName}
-            onChange={(event) => setDraft({ ...draft, displayName: event.target.value })}
-            required
-            maxLength={80}
-            className={fieldClass}
-          />
-        </label>
-        <label className="block text-sm font-medium text-slate-700">
-          Login name
-          <input value={user.username} readOnly className={`${fieldClass} bg-slate-50`} />
-        </label>
-        <label className="block text-sm font-medium text-slate-700">
-            Role
-            <select
-              value={draft.role}
-              onChange={(event) => setDraft({ ...draft, role: event.target.value as Role })}
-              className={fieldClass}
-            >
-              <option value="user">general user</option>
-              <option value="admin">admin</option>
-            </select>
-        </label>
-        <label className="block text-sm font-medium text-slate-700">
-            Password
-            <input
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder="Leave blank to keep the current password"
-              autoComplete="new-password"
-              className={fieldClass}
-            />
-        </label>
-      </div>
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <label className="flex items-center gap-2 text-sm text-slate-700">
-          <input
-            type="checkbox"
-            checked={draft.active}
-            onChange={(event) => setDraft({ ...draft, active: event.target.checked })}
-          />
-          Active
-        </label>
-        <button type="submit" disabled={pending} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white disabled:bg-emerald-300">
-          {pending ? "Saving..." : "Save"}
-        </button>
-      </div>
-    </form>
+    </dialog>
   );
 }

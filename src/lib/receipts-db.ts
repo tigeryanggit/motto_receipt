@@ -51,6 +51,18 @@ export function deleteReceipt(referenceNo: string): void {
   getDb().prepare(`DELETE FROM receipts WHERE reference_no = ?`).run(referenceNo);
 }
 
+export function updateReceiptDetails(
+  referenceNo: string,
+  details: Pick<ReceiptRow, "receiptDate" | "remarks" | "amount" | "userName">
+): void {
+  getDb()
+    .prepare(
+      `UPDATE receipts SET receipt_date = ?, remarks = ?, amount = ?, user_name = ?
+       WHERE reference_no = ?`
+    )
+    .run(details.receiptDate, details.remarks, details.amount, details.userName, referenceNo);
+}
+
 const RECEIPT_COLUMNS = `create_date, reference_no, user_name, receipt_date, category, amount, remarks`;
 
 export function listReceiptsBetween(
