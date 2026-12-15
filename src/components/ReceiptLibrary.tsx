@@ -403,7 +403,14 @@ export default function ReceiptLibrary({
                 <dd className="font-medium text-slate-900">{preview.amount}</dd>
               </div>
             </dl>
-            <div className="mt-5 flex justify-end">
+            <div className="mt-5 flex justify-end gap-2">
+              <a
+                href={`/api/receipts/files/${preview.referenceNo}?download`}
+                download={`${preview.referenceNo}.jpg`}
+                className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-medium text-white transition hover:bg-emerald-900"
+              >
+                下載
+              </a>
               <button
                 type="button"
                 onClick={() => setPreview(null)}

@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ reference: string }> }
 ) {
   const user = await getSessionUser();
@@ -30,10 +30,14 @@ export async function GET(
     return NextResponse.json({ error: "找不到這張收據。" }, { status: 404 });
   }
 
+  const download = request.nextUrl.searchParams.has("download");
+
   return new NextResponse(new Uint8Array(bytes), {
     headers: {
       "Content-Type": "image/jpeg",
+      "Content-Disposition": `${download ? "attachment" : "inline"}; filename="${reference}.jpg"`,
       "Cache-Control": "private, max-age=3600",
+      "X-Content-Type-Options": "nosniff",
     },
   });
 }
